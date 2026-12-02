@@ -48,10 +48,112 @@ items:
     texture: ""
     glow: true
 
+# Sonidos simples del menú
 sounds:
-  claim: "entity.player.levelup"
   denied: "entity.villager.no"
   click: "ui.button.click"
+
+# ==========================================
+#   Título y mensajes al reclamar
+# ==========================================
+# Placeholders: {day} {date} {player} {server}
+# Hex en degradado: #hex&l por letra (ej: #FF3B3B&lR#D5583C&lE)
+# Cada día puede sobrescribir cualquiera de estas claves en claim.days.<día>
+# (title, subtitle, messages, broadcast). Lo que no se sobrescribe usa el valor general.
+claim:
+  title-enabled: true
+  title: "#FF3B3B&lR#D5583C&lE#AB753D&lG#82923E&lA#58AF3F&lL#2ECC40&lO"
+  subtitle: "&7Día &f{day} &8· &7¡Disfruta tu recompensa!"
+  title-fade-in: 10    # ticks (20 = 1 segundo)
+  title-stay: 50
+  title-fade-out: 20
+
+  # Mensajes en el chat del jugador (sin prefijo, tenés control total).
+  # Usá "" para dejar una línea vacía. Lista vacía [] = no manda nada.
+  messages:
+    - ""
+    - "&8&m                                      "
+    - " &c❄ &f&lCALENDARIO DE ADVIENTO"
+    - ""
+    - " &7¡Abriste el regalo del día &f{day}&7!"
+    - " &8▪ &7Fecha: &e{date}"
+    - " &8▪ &7Revisa tu inventario."
+    - ""
+    - " &a▸ ¡Vuelve mañana por más regalos!"
+    - "&8&m                                      "
+    - ""
+
+  # Anuncio global para todos los jugadores (por defecto vacío)
+  broadcast: []
+
+  # Sobrescrituras por día
+  days:
+    24:
+      title: "#3B82F6&lN#5C97F7&lA#7CACF9&lV#9DC1FA&lI#BED5FC&lD#DEEAFD&lA#FFFFFF&lD"
+      subtitle: "&7¡Feliz Navidad, &f{player}&7!"
+      title-stay: 80
+      messages:
+        - ""
+        - "&8&m                                      "
+        - " &9❄ &f&lREGALO FINAL DE NAVIDAD"
+        - ""
+        - " &7¡Abriste el último regalo del Adviento!"
+        - " &8▪ &7Fecha: &e{date}"
+        - " &8▪ &7Gracias por jugar en &f{server}&7."
+        - ""
+        - " &9▸ ¡Feliz Navidad!"
+        - "&8&m                                      "
+        - ""
+      broadcast:
+        - ""
+        - " &9❄ &f{player} &7abrió el regalo final del Calendario de Adviento."
+        - ""
+
+# ==========================================
+#   Efectos al reclamar un regalo
+# ==========================================
+effects:
+  enabled: true
+
+  # Sonidos al reclamar. Formato: "sonido;volumen;tono;delay_en_ticks"
+  # (sin "minecraft:" delante). Podés agregar o quitar líneas.
+  sounds:
+    - "entity.firework_rocket.launch;1.0;1.0;0"
+    - "entity.firework_rocket.blast;1.0;1.0;6"
+    - "entity.firework_rocket.twinkle;1.0;1.0;8"
+    - "entity.player.levelup;0.8;1.2;4"
+
+  fireworks:
+    enabled: true
+    amount: 3            # cantidad de cohetes
+    day24-extra: 3       # cohetes extra al reclamar el día 24
+    delay-ticks: 6       # espera entre cohete y cohete (20 ticks = 1 seg)
+    radius: 2.0          # qué tan separados salen del jugador
+    height: 1.5          # altura sobre el jugador
+    flicker: true
+    trail: true
+    # Tipos: BALL, BALL_LARGE, STAR, BURST, CREEPER
+    types: [BALL_LARGE, STAR, BURST]
+    # Colores hex navideños
+    colors: ["#FF3B3B", "#2ECC40", "#FFFFFF", "#FFD700", "#3B82F6"]
+
+  particles:
+    enabled: true
+    # Explosión inicial alrededor del jugador
+    burst-count: 25
+    # Podés poner varios nombres separados por coma como respaldo entre versiones
+    # (ej: "TOTEM,TOTEM_OF_UNDYING"): usa el primero que exista.
+    burst:
+      - "TOTEM,TOTEM_OF_UNDYING"
+      - "END_ROD"
+      - "SNOWFLAKE"
+    # Hélice que sube alrededor del jugador (una espiral por partícula)
+    helix:
+      - "FIREWORKS_SPARK,FIREWORK"
+      - "END_ROD"
+    helix-duration-ticks: 30
+    helix-radius: 0.9
+    helix-height: 2.2
 
 names:
   locked: "&fRegalo &8· &c&lDía {day}"
@@ -129,7 +231,6 @@ messages:
   prefix: "&8[&c❄&8] "
   no-permission: "&cNo tienes permiso para hacer eso."
   only-players: "&cSolo jugadores pueden usar este comando."
-  claimed: "&a¡Regalo del día &f{day} &aabierto! Disfruta tu recompensa."
   locked: "&cEse regalo aún no está disponible. &7Se desbloquea en &e{time}&7."
   already-claimed: "&7Ya reclamaste el regalo del día &f{day}&7."
   expired: "&cEse regalo ya expiró."
