@@ -79,7 +79,7 @@ public class MenuListener implements Listener {
         switch (st) {
             case AVAILABLE:
                 m.claim(p, day);
-                p.sendMessage(plugin.msg("claimed", "{day}", String.valueOf(day)));
+                ClaimMessages.send(plugin, p, day);
                 ClaimEffects.play(plugin, p, day);
                 CalendarMenu.fill(plugin, top, p, false);
                 break;
