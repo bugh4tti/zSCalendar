@@ -1,0 +1,20 @@
+name: zSCalendar
+version: 1.0.0
+main: net.zs.calendar.ZSCalendar
+api-version: '1.18'
+author: Bughatti
+description: Calendario de Adviento con recompensas diarias.
+
+commands:
+  zscalendar:
+    description: Abre el Calendario de Adviento
+    aliases: [calendario, calendar]
+    usage: /zscalendar
+
+permissions:
+  zscalendar.use:
+    description: Permite abrir y reclamar el calendario
+    default: true
+  zscalendar.admin:
+    description: Permite editar recompensas, recargar y resetear jugadores
+    default: op
