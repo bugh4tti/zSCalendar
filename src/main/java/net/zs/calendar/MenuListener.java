@@ -2,9 +2,11 @@ package net.zs.calendar;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -78,7 +80,7 @@ public class MenuListener implements Listener {
             case AVAILABLE:
                 m.claim(p, day);
                 p.sendMessage(plugin.msg("claimed", "{day}", String.valueOf(day)));
-                sound(p, "claim");
+                ClaimEffects.play(plugin, p, day);
                 CalendarMenu.fill(plugin, top, p, false);
                 break;
             case LOCKED:
@@ -100,6 +102,14 @@ public class MenuListener implements Listener {
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
         if (e.getInventory().getHolder() instanceof CalendarMenu.CalendarHolder) {
+            e.setCancelled(true);
+        }
+    }
+
+    /** Los cohetes del calendario son solo visuales: no hacen daño. */
+    @EventHandler
+    public void onFireworkDamage(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Firework && e.getDamager().hasMetadata(ClaimEffects.META)) {
             e.setCancelled(true);
         }
     }
