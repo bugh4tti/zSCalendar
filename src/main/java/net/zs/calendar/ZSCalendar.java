@@ -1,6 +1,8 @@
 package net.zs.calendar;
 
+import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
@@ -20,6 +22,13 @@ public class ZSCalendar extends JavaPlugin {
         ensureDefaults();
         manager = new CalendarManager(this);
 
+        // Jugadores que ya están conectados (por ejemplo después de un /reload)
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            manager.startSession(p.getUniqueId());
+        }
+        // Guarda el tiempo jugado cada 5 minutos por si el servidor se cae
+        Bukkit.getScheduler().runTaskTimer(this, () -> manager.flushSessions(), 6000L, 6000L);
+
         PluginCommand cmd = getCommand("zscalendar");
         if (cmd != null) {
             CalendarCommand executor = new CalendarCommand(this);
@@ -33,7 +42,7 @@ public class ZSCalendar extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (manager != null) manager.saveData();
+        if (manager != null) manager.flushSessions();
     }
 
     public CalendarManager getManager() {
@@ -51,6 +60,7 @@ public class ZSCalendar extends JavaPlugin {
     }
 
     public void reloadAll() {
+        manager.flushSessions();
         reloadConfig();
         ensureDefaults();
         manager.load();
@@ -72,7 +82,7 @@ public class ZSCalendar extends JavaPlugin {
         return Colors.c((prefix == null ? "" : prefix) + s);
     }
 
-    /** Mensaje sin prefijo (para listas). */
+    /** Mensaje sin prefijo (para listas y mensajes sueltos). */
     public String raw(String key, String... pairs) {
         String s = text(key);
         for (int i = 0; i + 1 < pairs.length; i += 2) {
