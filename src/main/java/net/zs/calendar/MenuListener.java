@@ -11,11 +11,13 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +63,19 @@ public class MenuListener implements Listener {
         return -1;
     }
 
+    // ---------- Tiempo jugado: conexión y desconexión ----------
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        plugin.getManager().startSession(e.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        plugin.getPrompts().remove(e.getPlayer().getUniqueId());
+        plugin.getManager().endSession(e.getPlayer().getUniqueId());
+    }
+
     // ---------- Clics ----------
 
     @EventHandler
@@ -88,12 +103,13 @@ public class MenuListener implements Listener {
             return;
         }
 
-        handleCalendar((CalendarMenu.CalendarHolder) h, p, top, raw);
+        handleCalendar((CalendarMenu.CalendarHolder) h, p, top, raw, e);
     }
 
     // ----- Calendario del jugador / editor principal -----
 
-    private void handleCalendar(CalendarMenu.CalendarHolder holder, Player p, Inventory top, int raw) {
+    private void handleCalendar(CalendarMenu.CalendarHolder holder, Player p, Inventory top, int raw,
+                                InventoryClickEvent e) {
         CalendarManager m = plugin.getManager();
 
         if (holder.isEdit()) {
@@ -109,6 +125,26 @@ public class MenuListener implements Listener {
                 for (String line : plugin.getConfig().getStringList("messages.help")) {
                     p.sendMessage(Colors.c(line));
                 }
+                return;
+            }
+            if (raw == CalendarMenu.SLOT_MAIN_PT_TOGGLE) {
+                boolean on = !m.isPlaytimeRequired();
+                m.setPlaytimeEnabled(on);
+                if (on) {
+                    p.sendMessage(plugin.msg("playtime-enabled", "{minutes}", String.valueOf(m.getRequiredMinutes())));
+                } else {
+                    p.sendMessage(plugin.msg("playtime-disabled"));
+                }
+                sound(p, "success");
+                CalendarMenu.fill(plugin, top, p, true);
+                return;
+            }
+            if (raw == CalendarMenu.SLOT_MAIN_PT_MINUTES) {
+                int step = e.isShiftClick() ? 1 : 5;
+                int delta = e.isRightClick() ? -step : step;
+                m.setRequiredMinutes(m.getRequiredMinutes() + delta);
+                sound(p, "click");
+                CalendarMenu.fill(plugin, top, p, true);
                 return;
             }
             if (raw == CalendarMenu.SLOT_MAIN_RELOAD) {
@@ -133,6 +169,16 @@ public class MenuListener implements Listener {
         CalendarManager.Status st = m.getStatus(p.getUniqueId(), day);
         switch (st) {
             case AVAILABLE:
+                if (!m.hasEnoughPlaytime(p.getUniqueId())) {
+                    long cur = m.getTodayMinutes(p.getUniqueId());
+                    int req = m.getRequiredMinutes();
+                    p.sendMessage(plugin.raw("not-enough-playtime",
+                            "{required}", String.valueOf(req),
+                            "{current}", String.valueOf(cur),
+                            "{remaining}", String.valueOf(Math.max(0, req - cur))));
+                    sound(p, "denied");
+                    break;
+                }
                 m.claim(p, day);
                 ClaimMessages.send(plugin, p, day);
                 ClaimEffects.play(plugin, p, day);
@@ -222,7 +268,7 @@ public class MenuListener implements Listener {
                 sound(p, "denied");
                 return;
             }
-            m.setItems(day, new java.util.ArrayList<>());
+            m.setItems(day, new ArrayList<>());
             p.sendMessage(plugin.msg("items-cleared", "{day}", String.valueOf(day)));
             sound(p, "click");
             CalendarMenu.fillDay(plugin, top, day);
@@ -257,7 +303,7 @@ public class MenuListener implements Listener {
         List<String> cmds = m.getCommands(day);
 
         if (e.isShiftClick() && e.isRightClick()) {
-            m.setCommands(day, new java.util.ArrayList<>());
+            m.setCommands(day, new ArrayList<>());
             p.sendMessage(plugin.msg("cmds-cleared", "{day}", String.valueOf(day)));
             sound(p, "click");
             CalendarMenu.fillDay(plugin, top, day);
@@ -384,11 +430,6 @@ public class MenuListener implements Listener {
         });
     }
 
-    @EventHandler
-    public void onQuit(PlayerQuitEvent e) {
-        plugin.getPrompts().remove(e.getPlayer().getUniqueId());
-    }
-
     // ---------- Cohetes sin daño ----------
 
     /** Los cohetes del calendario son solo visuales: no hacen daño. */
@@ -398,4 +439,4 @@ public class MenuListener implements Listener {
             e.setCancelled(true);
         }
     }
-            }
+                }
