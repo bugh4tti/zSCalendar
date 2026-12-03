@@ -18,13 +18,27 @@ event:
 
 menu:
   title: "&8Calendario de Adviento"
-  edit-title: "&8Editor · Calendario de Adviento"
-  rewards-title: "&8Recompensas · Día {day}"
   # Slot de cada día (1 al 24). Menú de 54 slots (forma de árbol).
   slots: [49, 37,38,39,40,41,42,43, 28,29,30,31,32,33,34, 20,21,22,23,24, 12,13,14, 4]
 
-# Para usar cabezas: material PLAYER_HEAD + texture (base64 de minecraft-heads.com
-# o una URL directa de textures.minecraft.net). Si texture está vacío usa el material.
+# ==========================================
+#   Editor (/zscalendar edit)
+# ==========================================
+editor:
+  main-title: "&8✎ Editor · Calendario de Adviento"
+  day-title: "&8✎ Editor · Día {day}"
+  icons-title: "&8✎ Iconos · Día {day}"
+  icons-global-title: "&8✎ Iconos · Global"
+  # Materiales de la decoración de los menús del editor
+  decor:
+    border: BLACK_STAINED_GLASS_PANE
+    accent1: RED_STAINED_GLASS_PANE
+    accent2: GREEN_STAINED_GLASS_PANE
+
+# Íconos globales (para todos los días). Se editan desde el juego:
+# /zscalendar edit -> "Iconos globales", o con /zscalendar icon <estado>
+# Para cabezas: material PLAYER_HEAD + texture (URL de textures.minecraft.net o base64).
+# Cada día puede tener sus propios íconos en rewards.<día>.icons.<estado>
 items:
   locked:
     material: RED_WOOL
@@ -52,6 +66,7 @@ items:
 sounds:
   denied: "entity.villager.no"
   click: "ui.button.click"
+  success: "entity.experience_orb.pickup"
 
 # ==========================================
 #   Título y mensajes al reclamar
@@ -218,14 +233,14 @@ lore:
     - ""
     - "&7No lo reclamaste a tiempo."
   edit:
-    - "&8NAVIDAD &7| &8{server}"
+    - "&8EDITOR &7| &8{server}"
     - ""
     - "&e✎ Recompensas:"
+    - " &8▪ &7Fecha: &e{date}"
     - " &8▪ &7Ítems: &f{items}"
     - " &8▪ &7Comandos: &f{cmds}"
     - ""
-    - "&e▸ Clic izquierdo: &7editar ítems"
-    - "&e▸ Clic derecho: &7ver comandos"
+    - "&e▸ Clic: &7abrir el editor del día"
 
 messages:
   prefix: "&8[&c❄&8] "
@@ -235,21 +250,39 @@ messages:
   already-claimed: "&7Ya reclamaste el regalo del día &f{day}&7."
   expired: "&cEse regalo ya expiró."
   reloaded: "&aConfiguración recargada."
-  rewards-saved: "&aRecompensas del día &f{day} &aguardadas &7({items} ítems)."
   invalid-day: "&cEl día debe ser un número del 1 al 24."
   player-not-found: "&cJugador no encontrado."
   cmd-added: "&aComando agregado al día &f{day}&a: &7{cmd}"
   cmd-removed: "&aComando &f#{n} &aeliminado del día &f{day}&a."
+  cmds-cleared: "&aSe borraron todos los comandos del día &f{day}&a."
   cmd-invalid-index: "&cNúmero de comando inválido."
   cmd-list-header: "&eComandos del día &f{day}&e:"
   cmd-list-empty: "&7Este día no tiene comandos."
   cmd-list-line: " &8{n}. &7{cmd}"
   reset-done: "&aSe reseteó el calendario de &f{player} &7({what})&a."
+  # ----- Editor -----
+  item-added: "&aÍtem agregado al día &f{day}&a: &f{item}"
+  item-removed: "&cÍtem &f#{n} &cquitado del día &f{day}&c."
+  items-cleared: "&aSe vaciaron los ítems del día &f{day}&a."
+  items-full: "&cEse día ya tiene el máximo de ítems (&f{max}&c). Usa comandos para más."
+  need-item: "&cTienes que tener un ítem en la mano."
+  need-shift: "&cUsa &fshift+clic &cpara confirmar."
+  hand-copy: "&aRecibiste una copia del ítem."
+  icon-set: "&aÍcono &f{state} &aactualizado &7({scope})&a."
+  icon-reset: "&aÍcono &f{state} &arestablecido &7({scope})&a."
+  icon-no-texture: "&cEsa cabeza no tiene una textura personalizada."
+  icon-invalid-state: "&cEstado inválido. Usa: &flocked&c, &favailable&c, &fclaimed&c, &fexpired &co &fspecial&c."
+  icon-usage: "&cUso: /zscalendar icon [reset] <locked|available|claimed|expired|special> [día|global]"
+  prompt-command: "&eEscribe en el chat el comando para el día &f{day}&e."
+  prompt-hint: " &8▪ &7Sin &f/&7, usa &f{player} &7para el jugador. Escribe &fcancelar &7para salir."
+  prompt-cancelled: "&7Cancelado."
   help:
     - "&8&m------------------------------"
     - "&c❄ &fzSCalendar &7- Calendario de Adviento"
     - " &e/zscalendar &8- &7Abrir el calendario"
-    - " &e/zscalendar edit &8- &7Editar recompensas"
+    - " &e/zscalendar edit [día] &8- &7Editor completo"
+    - " &e/zscalendar icon <estado> [día|global] &8- &7Ícono con el ítem en mano"
+    - " &e/zscalendar icon reset <estado> [día|global] &8- &7Restablecer ícono"
     - " &e/zscalendar cmd add <día> <comando> &8- &7Agregar comando"
     - " &e/zscalendar cmd remove <día> <n> &8- &7Quitar comando"
     - " &e/zscalendar cmd list <día> &8- &7Ver comandos"
@@ -259,6 +292,8 @@ messages:
 
 # Recompensas. Los ítems también se editan en el juego con /zscalendar edit.
 # En los comandos usa {player} para el nombre del jugador. Días sin definir = sin recompensa.
+# Íconos propios de un día (opcional, se escriben solos desde el editor):
+#   rewards.<día>.icons.<estado>.material / .texture
 rewards:
   1:
     items: []
