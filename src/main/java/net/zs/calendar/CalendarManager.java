@@ -1,13 +1,18 @@
 package net.zs.calendar;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.profile.PlayerProfile;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -21,6 +26,16 @@ public class CalendarManager {
     public enum Status {
         LOCKED, AVAILABLE, CLAIMED, EXPIRED
     }
+
+    public enum IconResult {
+        HEAD, MATERIAL, NO_TEXTURE, INVALID
+    }
+
+    /** Estados que tienen ícono propio. */
+    public static final String[] STATES = {"locked", "available", "claimed", "expired", "special"};
+
+    /** Máximo de ítems por día (los slots que tiene el editor). */
+    public static final int MAX_ITEMS = 21;
 
     private final ZSCalendar plugin;
     private File dataFile;
@@ -168,6 +183,15 @@ public class CalendarManager {
         plugin.saveConfig();
     }
 
+    /** Agrega un ítem como recompensa. Devuelve false si el día ya está lleno. */
+    public boolean addItem(int day, ItemStack item) {
+        List<ItemStack> list = getItems(day);
+        if (list.size() >= MAX_ITEMS) return false;
+        list.add(item.clone());
+        setItems(day, list);
+        return true;
+    }
+
     public List<String> getCommands(int day) {
         return new ArrayList<>(plugin.getConfig().getStringList("rewards." + day + ".commands"));
     }
@@ -194,4 +218,80 @@ public class CalendarManager {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), run);
         }
     }
-}
+
+    // ---------- Iconos ----------
+
+    public static boolean isState(String s) {
+        for (String st : STATES) {
+            if (st.equalsIgnoreCase(s)) return true;
+        }
+        return false;
+    }
+
+    public static String defaultMaterial(String state) {
+        switch (state) {
+            case "locked":
+                return "RED_WOOL";
+            case "available":
+                return "LIME_WOOL";
+            case "claimed":
+                return "GRAY_WOOL";
+            case "expired":
+                return "BLACK_WOOL";
+            default:
+                return "BLUE_WOOL";
+        }
+    }
+
+    /** Devuelve la URL de la skin de una cabeza personalizada, o null si no tiene. */
+    public static String textureOf(ItemStack item) {
+        if (item == null || item.getType() != Material.PLAYER_HEAD) return null;
+        ItemMeta meta = item.getItemMeta();
+        if (!(meta instanceof SkullMeta)) return null;
+        try {
+            PlayerProfile profile = ((SkullMeta) meta).getOwnerProfile();
+            if (profile == null) return null;
+            URL skin = profile.getTextures().getSkin();
+            return skin == null ? null : skin.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Cambia el ícono de un estado usando el ítem de la mano.
+     * day = 0 → global (todos los días). day 1-24 → solo ese día.
+     */
+    public IconResult setIcon(int day, String state, ItemStack hand) {
+        if (hand == null || hand.getType() == Material.AIR) return IconResult.INVALID;
+
+        String base = (day == 0) ? "items." + state : "rewards." + day + ".icons." + state;
+        FileConfiguration c = plugin.getConfig();
+
+        if (hand.getType() == Material.PLAYER_HEAD) {
+            String tex = textureOf(hand);
+            if (tex == null) return IconResult.NO_TEXTURE;
+            c.set(base + ".material", "PLAYER_HEAD");
+            c.set(base + ".texture", tex);
+            plugin.saveConfig();
+            return IconResult.HEAD;
+        }
+
+        c.set(base + ".material", hand.getType().name());
+        c.set(base + ".texture", "");
+        plugin.saveConfig();
+        return IconResult.MATERIAL;
+    }
+
+    /** Restablece un ícono. Global → vuelve al material por defecto; día → quita el override. */
+    public void clearIcon(int day, String state) {
+        FileConfiguration c = plugin.getConfig();
+        if (day == 0) {
+            c.set("items." + state + ".material", defaultMaterial(state));
+            c.set("items." + state + ".texture", "");
+        } else {
+            c.set("rewards." + day + ".icons." + state, null);
+        }
+        plugin.saveConfig();
+    }
+    }
