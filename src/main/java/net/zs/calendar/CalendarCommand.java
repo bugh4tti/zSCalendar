@@ -103,6 +103,12 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
                 return handleIcon((Player) sender, args);
             }
 
+            case "playtime":
+            case "tiempo": {
+                if (!admin(sender)) return true;
+                return handlePlaytime(sender, args);
+            }
+
             case "reload": {
                 if (!admin(sender)) return true;
                 plugin.reloadAll();
@@ -143,6 +149,57 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
         }
+    }
+
+    /** /zscalendar playtime [on|off|set <min>|<min>] */
+    private boolean handlePlaytime(CommandSender sender, String[] args) {
+        CalendarManager m = plugin.getManager();
+
+        if (args.length < 2) {
+            sender.sendMessage(plugin.msg("playtime-status",
+                    "{minutes}", String.valueOf(m.getRequiredMinutes()),
+                    "{state}", m.isPlaytimeRequired() ? "activado" : "desactivado"));
+            return true;
+        }
+
+        String a = args[1].toLowerCase();
+        if (a.equals("on")) {
+            m.setPlaytimeEnabled(true);
+            sender.sendMessage(plugin.msg("playtime-enabled", "{minutes}", String.valueOf(m.getRequiredMinutes())));
+            return true;
+        }
+        if (a.equals("off")) {
+            m.setPlaytimeEnabled(false);
+            sender.sendMessage(plugin.msg("playtime-disabled"));
+            return true;
+        }
+
+        String num;
+        if (a.equals("set")) {
+            if (args.length < 3) {
+                sender.sendMessage(plugin.msg("playtime-usage"));
+                return true;
+            }
+            num = args[2];
+        } else {
+            num = args[1];
+        }
+
+        int min;
+        try {
+            min = Integer.parseInt(num);
+        } catch (NumberFormatException ex) {
+            sender.sendMessage(plugin.msg("playtime-invalid"));
+            return true;
+        }
+        if (min < 1 || min > 1440) {
+            sender.sendMessage(plugin.msg("playtime-invalid"));
+            return true;
+        }
+
+        m.setRequiredMinutes(min);
+        sender.sendMessage(plugin.msg("playtime-set", "{minutes}", String.valueOf(min)));
+        return true;
     }
 
     /** /zscalendar icon [reset] <estado> [día|global] */
@@ -267,7 +324,7 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             out.add("open");
             out.add("help");
-            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload", "icon"));
+            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload", "icon", "playtime"));
 
         } else if (admin && args.length == 2 && sub.equals("edit")) {
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
@@ -277,6 +334,13 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
 
         } else if (admin && args.length == 2 && sub.equals("reset")) {
             for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
+
+        } else if (admin && args.length == 2 && (sub.equals("playtime") || sub.equals("tiempo"))) {
+            out.addAll(Arrays.asList("on", "off", "set", "30", "60", "90"));
+
+        } else if (admin && args.length == 3 && (sub.equals("playtime") || sub.equals("tiempo"))
+                && args[1].equalsIgnoreCase("set")) {
+            out.addAll(Arrays.asList("30", "60", "90"));
 
         } else if (admin && args.length == 3 && sub.equals("cmd")) {
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
@@ -301,4 +365,4 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
         String last = args[args.length - 1].toLowerCase();
         return out.stream().filter(s -> s.toLowerCase().startsWith(last)).collect(Collectors.toList());
     }
-            }
+}
