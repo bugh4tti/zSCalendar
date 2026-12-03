@@ -37,6 +37,12 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
         return false;
     }
 
+    private void sendHelp(CommandSender sender) {
+        for (String line : plugin.getConfig().getStringList("messages.help")) {
+            sender.sendMessage(Colors.c(line));
+        }
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         CalendarManager m = plugin.getManager();
@@ -67,9 +73,7 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
             }
 
             case "help": {
-                for (String line : plugin.getConfig().getStringList("messages.help")) {
-                    sender.sendMessage(Colors.c(line));
-                }
+                sendHelp(sender);
                 return true;
             }
 
@@ -79,8 +83,24 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(plugin.msg("only-players"));
                     return true;
                 }
-                CalendarMenu.open(plugin, (Player) sender, true);
+                if (args.length >= 2) {
+                    int day = parseDay(sender, args[1]);
+                    if (day < 0) return true;
+                    CalendarMenu.openDay(plugin, (Player) sender, day);
+                } else {
+                    CalendarMenu.open(plugin, (Player) sender, true);
+                }
                 return true;
+            }
+
+            case "icon":
+            case "head": {
+                if (!admin(sender)) return true;
+                if (!(sender instanceof Player)) {
+                    sender.sendMessage(plugin.msg("only-players"));
+                    return true;
+                }
+                return handleIcon((Player) sender, args);
             }
 
             case "reload": {
@@ -119,12 +139,57 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
             }
 
             default: {
-                for (String line : plugin.getConfig().getStringList("messages.help")) {
-                    sender.sendMessage(Colors.c(line));
-                }
+                sendHelp(sender);
                 return true;
             }
         }
+    }
+
+    /** /zscalendar icon [reset] <estado> [día|global] */
+    private boolean handleIcon(Player p, String[] args) {
+        CalendarManager m = plugin.getManager();
+
+        boolean reset = args.length >= 2 && args[1].equalsIgnoreCase("reset");
+        int idx = reset ? 2 : 1;
+
+        if (args.length <= idx) {
+            p.sendMessage(plugin.msg("icon-usage"));
+            return true;
+        }
+
+        String state = args[idx].toLowerCase();
+        if (!CalendarManager.isState(state)) {
+            p.sendMessage(plugin.msg("icon-invalid-state"));
+            return true;
+        }
+
+        int day = 0;
+        if (args.length > idx + 1 && !args[idx + 1].equalsIgnoreCase("global")) {
+            day = parseDay(p, args[idx + 1]);
+            if (day < 0) return true;
+        }
+        String scope = (day == 0) ? "global" : "día " + day;
+
+        if (reset) {
+            m.clearIcon(day, state);
+            p.sendMessage(plugin.msg("icon-reset", "{state}", state, "{scope}", scope));
+            return true;
+        }
+
+        CalendarManager.IconResult r = m.setIcon(day, state, p.getInventory().getItemInMainHand());
+        switch (r) {
+            case HEAD:
+            case MATERIAL:
+                p.sendMessage(plugin.msg("icon-set", "{state}", state, "{scope}", scope));
+                break;
+            case NO_TEXTURE:
+                p.sendMessage(plugin.msg("icon-no-texture"));
+                break;
+            default:
+                p.sendMessage(plugin.msg("need-item"));
+                break;
+        }
+        return true;
     }
 
     private boolean handleCmd(CommandSender sender, String[] args) {
@@ -197,23 +262,43 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> out = new ArrayList<>();
         boolean admin = sender.hasPermission("zscalendar.admin");
+        String sub = args.length >= 1 ? args[0].toLowerCase() : "";
 
         if (args.length == 1) {
             out.add("open");
             out.add("help");
-            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload"));
-        } else if (admin && args.length == 2 && args[0].equalsIgnoreCase("cmd")) {
-            out.addAll(Arrays.asList("add", "remove", "list"));
-        } else if (admin && args.length == 2 && args[0].equalsIgnoreCase("reset")) {
-            for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
-        } else if (admin && args.length == 3 && args[0].equalsIgnoreCase("cmd")) {
+            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload", "icon"));
+
+        } else if (admin && args.length == 2 && sub.equals("edit")) {
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
-        } else if (admin && args.length == 3 && args[0].equalsIgnoreCase("reset")) {
+
+        } else if (admin && args.length == 2 && sub.equals("cmd")) {
+            out.addAll(Arrays.asList("add", "remove", "list"));
+
+        } else if (admin && args.length == 2 && sub.equals("reset")) {
+            for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
+
+        } else if (admin && args.length == 3 && sub.equals("cmd")) {
+            for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
+
+        } else if (admin && args.length == 3 && sub.equals("reset")) {
             out.add("all");
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
+
+        } else if (admin && (sub.equals("icon") || sub.equals("head"))) {
+            boolean reset = args.length >= 2 && args[1].equalsIgnoreCase("reset");
+            if (args.length == 2) {
+                out.add("reset");
+                out.addAll(Arrays.asList(CalendarManager.STATES));
+            } else if (args.length == 3 && reset) {
+                out.addAll(Arrays.asList(CalendarManager.STATES));
+            } else if ((args.length == 3 && !reset) || (args.length == 4 && reset)) {
+                out.add("global");
+                for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
+            }
         }
 
         String last = args[args.length - 1].toLowerCase();
         return out.stream().filter(s -> s.toLowerCase().startsWith(last)).collect(Collectors.toList());
     }
-}
+            }
