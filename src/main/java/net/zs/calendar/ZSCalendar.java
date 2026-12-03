@@ -3,13 +3,21 @@ package net.zs.calendar;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class ZSCalendar extends JavaPlugin {
 
     private CalendarManager manager;
 
+    /** Jugadores que están escribiendo un comando en el chat (UUID -> día). */
+    private final Map<UUID, Integer> prompts = new ConcurrentHashMap<>();
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ensureDefaults();
         manager = new CalendarManager(this);
 
         PluginCommand cmd = getCommand("zscalendar");
@@ -32,23 +40,41 @@ public class ZSCalendar extends JavaPlugin {
         return manager;
     }
 
+    public Map<UUID, Integer> getPrompts() {
+        return prompts;
+    }
+
+    /** Completa en el config.yml del servidor las claves que falten (usa el config del .jar). */
+    public void ensureDefaults() {
+        getConfig().options().copyDefaults(true);
+        saveConfig();
+    }
+
     public void reloadAll() {
         reloadConfig();
+        ensureDefaults();
         manager.load();
+    }
+
+    private String text(String key) {
+        // getString con un solo argumento usa también los valores por defecto del .jar
+        String s = getConfig().getString("messages." + key);
+        return s == null ? "&cMensaje faltante: " + key : s;
     }
 
     /** Mensaje de config con prefijo. Pares de reemplazo: "{day}", "3", ... */
     public String msg(String key, String... pairs) {
-        String s = getConfig().getString("messages." + key, "&cMensaje faltante: " + key);
+        String s = text(key);
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             s = s.replace(pairs[i], pairs[i + 1]);
         }
-        return Colors.c(getConfig().getString("messages.prefix", "") + s);
+        String prefix = getConfig().getString("messages.prefix");
+        return Colors.c((prefix == null ? "" : prefix) + s);
     }
 
     /** Mensaje sin prefijo (para listas). */
     public String raw(String key, String... pairs) {
-        String s = getConfig().getString("messages." + key, "");
+        String s = text(key);
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             s = s.replace(pairs[i], pairs[i + 1]);
         }
