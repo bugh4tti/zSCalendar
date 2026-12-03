@@ -45,6 +45,8 @@ public class CalendarMenu {
     // ---------- Layout del editor principal ----------
     public static final int SLOT_MAIN_ICONS = 45;
     public static final int SLOT_MAIN_HELP = 47;
+    public static final int SLOT_MAIN_PT_TOGGLE = 50;
+    public static final int SLOT_MAIN_PT_MINUTES = 51;
     public static final int SLOT_MAIN_RELOAD = 53;
 
     // ---------- Layout del editor de iconos (36 slots) ----------
@@ -184,6 +186,13 @@ public class CalendarMenu {
         }
     }
 
+    private static String r(String s, String... pairs) {
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            s = s.replace(pairs[i], pairs[i + 1]);
+        }
+        return s;
+    }
+
     // ---------- Calendario del jugador / editor principal ----------
 
     public static void fill(ZSCalendar plugin, Inventory inv, Player p, boolean edit) {
@@ -200,6 +209,7 @@ public class CalendarMenu {
                 inv.setItem(i, a);
                 inv.setItem(45 + i, a);
             }
+
             inv.setItem(SLOT_MAIN_ICONS, item(Material.NETHER_STAR, "&d&l✦ Iconos globales",
                     "&8EDITOR &7| &8Iconos",
                     "",
@@ -216,18 +226,127 @@ public class CalendarMenu {
                     " &8▪ &7e íconos de ese regalo.",
                     "",
                     "&e▸ Clic: &7ver comandos en el chat"));
+
+            boolean req = m.isPlaytimeRequired();
+            int min = m.getRequiredMinutes();
+            inv.setItem(SLOT_MAIN_PT_TOGGLE, item(req ? Material.LIME_DYE : Material.GRAY_DYE,
+                    "&e&l◷ Tiempo jugado: " + (req ? "&a&lACTIVADO" : "&c&lDESACTIVADO"),
+                    "&8EDITOR &7| &8Requisito",
+                    "",
+                    "&7Pide tiempo jugado en el día para",
+                    "&7poder reclamar el regalo.",
+                    "",
+                    "&e✎ Estado:",
+                    " &8▪ &7Requisito: " + (req ? "&aActivado" : "&cDesactivado"),
+                    " &8▪ &7Minutos: &f" + min,
+                    "",
+                    "&e▸ Clic: &7" + (req ? "desactivar" : "activar")));
+            inv.setItem(SLOT_MAIN_PT_MINUTES, item(Material.CLOCK,
+                    "&e&l◷ Minutos requeridos: &f" + min,
+                    "&8EDITOR &7| &8Requisito",
+                    "",
+                    "&7Minutos que hay que jugar en el",
+                    "&7día para reclamar el regalo.",
+                    "",
+                    "&e✎ Valor actual:",
+                    " &8▪ &f" + min + " &7minutos",
+                    "",
+                    "&a▸ Clic izquierdo: &7+5 minutos",
+                    "&c▸ Clic derecho: &7-5 minutos",
+                    "&e▸ Shift+izquierdo: &7+1 minuto",
+                    "&e▸ Shift+derecho: &7-1 minuto",
+                    "",
+                    "&8Comando: &f/zscalendar playtime <min>"));
             inv.setItem(SLOT_MAIN_RELOAD, item(Material.COMPARATOR, "&a&l⟳ Recargar",
                     "&8EDITOR &7| &8Config",
                     "",
                     "&7Recarga el &fconfig.yml&7.",
                     "",
                     "&a▸ Clic: &7recargar"));
+        } else {
+            fillGray(plugin, inv);
+            placeInfoItems(plugin, inv, p);
         }
 
         for (int day = 1; day <= 24; day++) {
             int slot = m.getSlot(day);
             if (slot < 0 || slot >= inv.getSize()) continue;
             inv.setItem(slot, edit ? buildEditItem(plugin, day) : buildItem(plugin, p, day));
+        }
+    }
+
+    /** Paneles grises en todos los slots (después se colocan encima los días y los ítems). */
+    private static void fillGray(ZSCalendar plugin, Inventory inv) {
+        FileConfiguration c = plugin.getConfig();
+        if (!c.getBoolean("menu.filler.enabled", true)) return;
+
+        Material mat = Material.matchMaterial(c.getString("menu.filler.material", "GRAY_STAINED_GLASS_PANE"));
+        if (mat == null) mat = Material.GRAY_STAINED_GLASS_PANE;
+
+        ItemStack pane = item(mat, " ");
+        for (int i = 0; i < inv.getSize(); i++) {
+            inv.setItem(i, pane);
+        }
+    }
+
+    /** Libro de progreso, estrella de cuenta atrás y reloj de tiempo jugado. */
+    private static void placeInfoItems(ZSCalendar plugin, Inventory inv, Player p) {
+        FileConfiguration c = plugin.getConfig();
+        CalendarManager m = plugin.getManager();
+        UUID id = p.getUniqueId();
+
+        int today = m.todayDay();
+        String todayTxt = today > 0 ? "Día " + today : "—";
+        String mark = today > 0 ? (m.isClaimed(id, today) ? "&a✔" : "&c✖") : "";
+
+        long left = m.daysUntil(m.getBigGiftDay());
+        String leftTxt = left > 1 ? left + " días" : (left == 1 ? "1 día" : (left == 0 ? "¡Hoy!" : "¡Ya pasó!"));
+
+        long cur = m.getTodayMinutes(id);
+        int req = m.getRequiredMinutes();
+        int percent = (int) Math.min(100, cur * 100 / req);
+        int filled = Math.min(10, percent / 10);
+        String bar = "&a" + "■".repeat(filled) + "&7" + "■".repeat(10 - filled);
+
+        String[] pairs = {
+                "{opened}", String.valueOf(m.countClaimed(id)),
+                "{total}", "24",
+                "{today}", todayTxt,
+                "{mark}", mark,
+                "{lost}", String.valueOf(m.countExpired(id)),
+                "{left}", leftTxt,
+                "{big}", String.valueOf(m.getBigGiftDay()),
+                "{current}", String.valueOf(cur),
+                "{required}", String.valueOf(req),
+                "{remaining}", String.valueOf(Math.max(0, req - cur)),
+                "{percent}", String.valueOf(percent),
+                "{bar}", bar
+        };
+
+        for (String key : new String[]{"progress", "countdown", "playtime"}) {
+            ConfigurationSection s = c.getConfigurationSection("menu.info." + key);
+            if (s == null) continue;
+
+            int slot = s.getInt("slot", -1);
+            if (slot < 0 || slot >= inv.getSize()) continue;
+            if (key.equals("playtime") && !m.isPlaytimeRequired()) continue;
+
+            Material mat = Material.matchMaterial(s.getString("material", "PAPER"));
+            if (mat == null) mat = Material.PAPER;
+
+            ItemStack it = new ItemStack(mat);
+            ItemMeta meta = it.getItemMeta();
+            if (meta == null) continue;
+
+            meta.setDisplayName(Colors.c(r(s.getString("name", key), pairs)));
+            List<String> lore = new ArrayList<>();
+            for (String line : s.getStringList("lore")) {
+                lore.add(Colors.c(r(line, pairs)));
+            }
+            meta.setLore(lore);
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
+            it.setItemMeta(meta);
+            inv.setItem(slot, it);
         }
     }
 
@@ -445,7 +564,8 @@ public class CalendarMenu {
     private static ItemStack buildItem(ZSCalendar plugin, Player p, int day) {
         FileConfiguration c = plugin.getConfig();
         CalendarManager m = plugin.getManager();
-        CalendarManager.Status st = m.getStatus(p.getUniqueId(), day);
+        UUID id = p.getUniqueId();
+        CalendarManager.Status st = m.getStatus(id, day);
         String state = st.name().toLowerCase();
 
         String itemKey;
@@ -468,6 +588,23 @@ public class CalendarMenu {
 
         List<String> lore = new ArrayList<>();
         for (String line : c.getStringList("lore." + state)) {
+            // El token {playtime} se reemplaza por las líneas de tiempo jugado
+            if (line.trim().equals("{playtime}")) {
+                if (st == CalendarManager.Status.AVAILABLE && m.isPlaytimeRequired()) {
+                    long cur = m.getTodayMinutes(id);
+                    int req = m.getRequiredMinutes();
+                    String key = (cur >= req) ? "lore.playtime-ok" : "lore.playtime-missing";
+                    for (String l2 : c.getStringList(key)) {
+                        String text = replace(plugin, l2, day, time, null, null);
+                        text = r(text,
+                                "{current}", String.valueOf(cur),
+                                "{required}", String.valueOf(req),
+                                "{remaining}", String.valueOf(Math.max(0, req - cur)));
+                        lore.add(Colors.c(text));
+                    }
+                }
+                continue;
+            }
             lore.add(Colors.c(replace(plugin, line, day, time, null, null)));
         }
         meta.setLore(lore);
@@ -575,4 +712,4 @@ public class CalendarMenu {
         } catch (Exception ignored) {
         }
     }
-}
+            }
