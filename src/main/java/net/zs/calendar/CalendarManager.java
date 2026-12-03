@@ -14,12 +14,16 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class CalendarManager {
 
@@ -46,6 +50,9 @@ public class CalendarManager {
     private boolean day1Always;
     private boolean allowMissed;
     private final int[] slots = new int[24];
+
+    /** Inicio de la sesión actual de cada jugador conectado (para contar el tiempo jugado). */
+    private final Map<UUID, Instant> sessions = new ConcurrentHashMap<>();
 
     public CalendarManager(ZSCalendar plugin) {
         this.plugin = plugin;
@@ -129,6 +136,24 @@ public class CalendarManager {
                 .replace("{day}", String.valueOf(day));
     }
 
+    /** Día de hoy dentro del evento (1-24), o 0 si hoy no es un día del calendario. */
+    public int todayDay() {
+        ZonedDateTime n = now();
+        if (n.getYear() != year || n.getMonthValue() != 12) return 0;
+        int d = n.getDayOfMonth();
+        return d <= 24 ? d : 0;
+    }
+
+    /** Día del "gran regalo" (cuenta atrás del menú). */
+    public int getBigGiftDay() {
+        return Math.max(1, Math.min(24, plugin.getConfig().getInt("event.big-gift-day", 24)));
+    }
+
+    /** Días que faltan hasta el día indicado de diciembre (negativo si ya pasó). */
+    public long daysUntil(int day) {
+        return ChronoUnit.DAYS.between(now().toLocalDate(), LocalDate.of(year, 12, day));
+    }
+
     // ---------- Datos de jugadores ----------
 
     private String path(UUID id) {
@@ -158,12 +183,112 @@ public class CalendarManager {
         saveData();
     }
 
+    public int countClaimed(UUID id) {
+        int n = 0;
+        for (int d = 1; d <= 24; d++) {
+            if (isClaimed(id, d)) n++;
+        }
+        return n;
+    }
+
+    public int countExpired(UUID id) {
+        int n = 0;
+        for (int d = 1; d <= 24; d++) {
+            if (getStatus(id, d) == Status.EXPIRED) n++;
+        }
+        return n;
+    }
+
     public void saveData() {
         try {
             data.save(dataFile);
         } catch (IOException e) {
             plugin.getLogger().warning("No se pudo guardar data.yml: " + e.getMessage());
         }
+    }
+
+    // ---------- Tiempo jugado ----------
+
+    public boolean isPlaytimeRequired() {
+        return plugin.getConfig().getBoolean("playtime.enabled", true);
+    }
+
+    public int getRequiredMinutes() {
+        return Math.max(1, plugin.getConfig().getInt("playtime.minutes", 60));
+    }
+
+    public void setPlaytimeEnabled(boolean on) {
+        plugin.getConfig().set("playtime.enabled", on);
+        plugin.saveConfig();
+    }
+
+    public void setRequiredMinutes(int minutes) {
+        plugin.getConfig().set("playtime.minutes", Math.max(1, Math.min(1440, minutes)));
+        plugin.saveConfig();
+    }
+
+    public void startSession(UUID id) {
+        sessions.putIfAbsent(id, Instant.now());
+    }
+
+    public void endSession(UUID id) {
+        Instant start = sessions.remove(id);
+        if (start == null) return;
+        accumulate(id, start, Instant.now());
+        saveData();
+    }
+
+    /** Suma al registro el tiempo de las sesiones abiertas y las reinicia (se llama cada 5 min). */
+    public void flushSessions() {
+        Instant now = Instant.now();
+        for (Map.Entry<UUID, Instant> e : sessions.entrySet()) {
+            accumulate(e.getKey(), e.getValue(), now);
+            e.setValue(now);
+        }
+        saveData();
+    }
+
+    private String ptKey(UUID id, LocalDate d) {
+        return "playtime." + id + "." + d;
+    }
+
+    /** Suma los segundos entre start y end, repartidos por día (si la sesión cruza la medianoche). */
+    private void accumulate(UUID id, Instant start, Instant end) {
+        Instant cursor = start;
+        while (cursor.isBefore(end)) {
+            LocalDate d = cursor.atZone(zone).toLocalDate();
+            Instant dayEnd = d.plusDays(1).atStartOfDay(zone).toInstant();
+            Instant segEnd = dayEnd.isBefore(end) ? dayEnd : end;
+            long secs = Duration.between(cursor, segEnd).getSeconds();
+            if (secs > 0) {
+                String key = ptKey(id, d);
+                data.set(key, data.getLong(key, 0L) + secs);
+            }
+            cursor = segEnd;
+        }
+    }
+
+    /** Segundos jugados hoy (zona horaria del evento), incluyendo la sesión en curso. */
+    public long getTodaySeconds(UUID id) {
+        LocalDate today = LocalDate.now(zone);
+        long total = data.getLong(ptKey(id, today), 0L);
+
+        Instant start = sessions.get(id);
+        if (start != null) {
+            Instant startOfToday = today.atStartOfDay(zone).toInstant();
+            Instant from = start.isAfter(startOfToday) ? start : startOfToday;
+            total += Math.max(0L, Duration.between(from, Instant.now()).getSeconds());
+        }
+        return total;
+    }
+
+    public long getTodayMinutes(UUID id) {
+        return getTodaySeconds(id) / 60;
+    }
+
+    /** true si el requisito está desactivado o el jugador ya cumplió los minutos de hoy. */
+    public boolean hasEnoughPlaytime(UUID id) {
+        return !isPlaytimeRequired() || getTodayMinutes(id) >= getRequiredMinutes();
     }
 
     // ---------- Recompensas ----------
@@ -294,4 +419,4 @@ public class CalendarManager {
         }
         plugin.saveConfig();
     }
-    }
+            }
