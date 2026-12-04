@@ -120,6 +120,18 @@ public class MenuListener implements Listener {
                 later(() -> CalendarMenu.openIcons(plugin, p, 0));
                 return;
             }
+            if (raw == CalendarMenu.SLOT_MAIN_OPEN) {
+                boolean on = !m.isOpenDaysEnabled();
+                m.setOpenDaysEnabled(on);
+                if (on) {
+                    p.sendMessage(plugin.msg("open-days-enabled", "{days}", m.formatDays(m.getOpenDays())));
+                } else {
+                    p.sendMessage(plugin.msg("open-days-disabled"));
+                }
+                sound(p, "success");
+                CalendarMenu.fill(plugin, top, p, true);
+                return;
+            }
             if (raw == CalendarMenu.SLOT_MAIN_HELP) {
                 sound(p, "click");
                 for (String line : plugin.getConfig().getStringList("messages.help")) {
@@ -147,6 +159,14 @@ public class MenuListener implements Listener {
                 CalendarMenu.fill(plugin, top, p, true);
                 return;
             }
+            if (raw == CalendarMenu.SLOT_MAIN_OPEN_PT) {
+                boolean on = !m.isIgnorePlaytime();
+                m.setIgnorePlaytime(on);
+                p.sendMessage(plugin.msg(on ? "open-days-playtime-on" : "open-days-playtime-off"));
+                sound(p, "success");
+                CalendarMenu.fill(plugin, top, p, true);
+                return;
+            }
             if (raw == CalendarMenu.SLOT_MAIN_RELOAD) {
                 plugin.reloadAll();
                 p.sendMessage(plugin.msg("reloaded"));
@@ -169,7 +189,7 @@ public class MenuListener implements Listener {
         CalendarManager.Status st = m.getStatus(p.getUniqueId(), day);
         switch (st) {
             case AVAILABLE:
-                if (!m.hasEnoughPlaytime(p.getUniqueId())) {
+                if (!m.hasEnoughPlaytime(p.getUniqueId(), day)) {
                     long cur = m.getTodayMinutes(p.getUniqueId());
                     int req = m.getRequiredMinutes();
                     p.sendMessage(plugin.raw("not-enough-playtime",
@@ -261,6 +281,15 @@ public class MenuListener implements Listener {
         } else if (raw == CalendarMenu.SLOT_ICONS) {
             sound(p, "click");
             later(() -> CalendarMenu.openIcons(plugin, p, day));
+
+        } else if (raw == CalendarMenu.SLOT_OPEN) {
+            boolean nowOpen = m.toggleOpenDay(day);
+            p.sendMessage(plugin.msg(nowOpen ? "open-day-on" : "open-day-off", "{day}", String.valueOf(day)));
+            if (nowOpen && !m.isOpenDaysEnabled()) {
+                p.sendMessage(plugin.msg("open-days-master-off"));
+            }
+            sound(p, "success");
+            CalendarMenu.fillDay(plugin, top, day);
 
         } else if (raw == CalendarMenu.SLOT_CLEAR) {
             if (!e.isShiftClick()) {
@@ -439,4 +468,4 @@ public class MenuListener implements Listener {
             e.setCancelled(true);
         }
     }
-                }
+}
