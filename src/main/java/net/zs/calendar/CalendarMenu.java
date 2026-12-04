@@ -41,12 +41,15 @@ public class CalendarMenu {
     public static final int SLOT_CLEAR = 50;
     public static final int SLOT_TEST = 51;
     public static final int SLOT_NEXT = 52;
+    public static final int SLOT_OPEN = 53;
 
     // ---------- Layout del editor principal ----------
     public static final int SLOT_MAIN_ICONS = 45;
+    public static final int SLOT_MAIN_OPEN = 46;
     public static final int SLOT_MAIN_HELP = 47;
     public static final int SLOT_MAIN_PT_TOGGLE = 50;
     public static final int SLOT_MAIN_PT_MINUTES = 51;
+    public static final int SLOT_MAIN_OPEN_PT = 52;
     public static final int SLOT_MAIN_RELOAD = 53;
 
     // ---------- Layout del editor de iconos (36 slots) ----------
@@ -217,6 +220,26 @@ public class CalendarMenu {
                     "&7para &ftodos los días&7.",
                     "",
                     "&d▸ Clic: &7abrir editor de iconos"));
+
+            // ----- Días abiertos -----
+            boolean openOn = m.isOpenDaysEnabled();
+            inv.setItem(SLOT_MAIN_OPEN, item(openOn ? Material.ENDER_EYE : Material.ENDER_PEARL,
+                    "&6&l✦ Días abiertos: " + (openOn ? "&a&lACTIVADO" : "&c&lDESACTIVADO"),
+                    "&8EDITOR &7| &8Recuperación",
+                    "",
+                    "&7Días que se reclaman &fsin importar",
+                    "&7&fla fecha&7, para quienes se los",
+                    "&7perdieron.",
+                    "",
+                    "&e✎ Estado:",
+                    " &8▪ &7Función: " + (openOn ? "&aActivada" : "&cDesactivada"),
+                    " &8▪ &7Días: &f" + m.formatDays(m.getOpenDays()),
+                    "",
+                    "&e▸ Clic: &7" + (openOn ? "desactivar" : "activar"),
+                    "",
+                    "&8Elige los días desde el editor de",
+                    "&8cada día o con &f/zscalendar opendays"));
+
             inv.setItem(SLOT_MAIN_HELP, item(Material.BOOK, "&e&lℹ Ayuda",
                     "&8EDITOR &7| &8Información",
                     "",
@@ -257,6 +280,20 @@ public class CalendarMenu {
                     "&e▸ Shift+derecho: &7-1 minuto",
                     "",
                     "&8Comando: &f/zscalendar playtime <min>"));
+
+            boolean ign = m.isIgnorePlaytime();
+            inv.setItem(SLOT_MAIN_OPEN_PT, item(ign ? Material.LIME_DYE : Material.GRAY_DYE,
+                    "&6&l◷ Abiertos sin tiempo: " + (ign ? "&a&lSÍ" : "&c&lNO"),
+                    "&8EDITOR &7| &8Recuperación",
+                    "",
+                    "&7Si está en &aSÍ&7, los días abiertos",
+                    "&7no piden el tiempo jugado mínimo.",
+                    "",
+                    "&e✎ Estado:",
+                    " &8▪ &7Sin requisito de tiempo: " + (ign ? "&aSí" : "&cNo"),
+                    "",
+                    "&e▸ Clic: &7cambiar"));
+
             inv.setItem(SLOT_MAIN_RELOAD, item(Material.COMPARATOR, "&a&l⟳ Recargar",
                     "&8EDITOR &7| &8Config",
                     "",
@@ -370,6 +407,7 @@ public class CalendarMenu {
 
         List<ItemStack> items = m.getItems(day);
         List<String> cmds = m.getCommands(day);
+        boolean inList = m.isInOpenList(day);
 
         // ----- Info del día -----
         ItemStack info = icon(plugin, day, day == 24 ? "special" : "available", day);
@@ -381,6 +419,7 @@ public class CalendarMenu {
                     "",
                     "&e✎ Resumen:",
                     " &8▪ &7Fecha: &e" + m.formatDate(day),
+                    " &8▪ &7Abierto: " + (inList ? "&aSí" : "&7No"),
                     " &8▪ &7Ítems: &f" + items.size() + "&8/&f" + CalendarManager.MAX_ITEMS,
                     " &8▪ &7Comandos: &f" + cmds.size(),
                     "",
@@ -480,6 +519,19 @@ public class CalendarMenu {
                 "&7entregar la recompensa.",
                 "",
                 "&b▸ Clic: &7probar"));
+
+        inv.setItem(SLOT_OPEN, item(inList ? Material.ENDER_EYE : Material.ENDER_PEARL,
+                "&6&l✦ Día abierto: " + (inList ? "&a&lSÍ" : "&c&lNO"),
+                "&8EDITOR &7| &8Recuperación",
+                "",
+                "&7Si está activado, este día se puede",
+                "&7reclamar &fsin importar la fecha&7.",
+                "",
+                "&e✎ Estado:",
+                " &8▪ &7Este día: " + (inList ? "&aAbierto" : "&cNormal"),
+                " &8▪ &7Función general: " + (m.isOpenDaysEnabled() ? "&aActivada" : "&cDesactivada"),
+                "",
+                "&e▸ Clic: &7" + (inList ? "cerrar" : "abrir") + " este día"));
     }
 
     private static ItemStack rewardView(ItemStack original) {
@@ -588,9 +640,21 @@ public class CalendarMenu {
 
         List<String> lore = new ArrayList<>();
         for (String line : c.getStringList("lore." + state)) {
-            // El token {playtime} se reemplaza por las líneas de tiempo jugado
-            if (line.trim().equals("{playtime}")) {
-                if (st == CalendarManager.Status.AVAILABLE && m.isPlaytimeRequired()) {
+            String token = line.trim();
+
+            // {opendays}: se reemplaza por las líneas de "día abierto"
+            if (token.equals("{opendays}")) {
+                if (st == CalendarManager.Status.AVAILABLE && m.isOpenDay(day)) {
+                    for (String l2 : c.getStringList("lore.open-day")) {
+                        lore.add(Colors.c(replace(plugin, l2, day, time, null, null)));
+                    }
+                }
+                continue;
+            }
+
+            // {playtime}: se reemplaza por las líneas de tiempo jugado
+            if (token.equals("{playtime}")) {
+                if (st == CalendarManager.Status.AVAILABLE && m.isPlaytimeRequiredFor(day)) {
                     long cur = m.getTodayMinutes(id);
                     int req = m.getRequiredMinutes();
                     String key = (cur >= req) ? "lore.playtime-ok" : "lore.playtime-missing";
@@ -605,6 +669,7 @@ public class CalendarMenu {
                 }
                 continue;
             }
+
             lore.add(Colors.c(replace(plugin, line, day, time, null, null)));
         }
         meta.setLore(lore);
@@ -625,9 +690,10 @@ public class CalendarMenu {
 
         String items = String.valueOf(m.getItems(day).size());
         String cmds = String.valueOf(m.getCommands(day).size());
+        String open = m.isInOpenList(day) ? "Sí" : "No";
         List<String> lore = new ArrayList<>();
         for (String line : c.getStringList("lore.edit")) {
-            lore.add(Colors.c(replace(plugin, line, day, "", items, cmds)));
+            lore.add(Colors.c(replace(plugin, line, day, "", items, cmds).replace("{open}", open)));
         }
         meta.setLore(lore);
         item.setItemMeta(meta);
