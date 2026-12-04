@@ -9,14 +9,30 @@ server-name: TuServidor
 event:
   year: 2026
   timezone: America/Argentina/Cordoba
-  # El día 1 lo puede reclamar cualquiera, sin importar la fecha
-  day1-always-available: true
   # true  = si te perdés un día, lo podés reclamar después
   # false = solo se reclama el mismo día (después expira)
   allow-claim-missed-days: false
   date-format: '{day} de diciembre'
   # Día del gran regalo (para la cuenta atrás del menú)
   big-gift-day: 24
+
+# ==========================================
+#   Días abiertos (recuperación)
+# ==========================================
+# Días que se pueden reclamar SIN IMPORTAR LA FECHA (por ejemplo, para quienes se
+# perdieron los primeros días). Nunca se bloquean ni expiran.
+# Editable desde el juego: /zscalendar edit (botón en cada día y botones generales)
+# o con /zscalendar opendays ...
+open-days:
+  enabled: true
+  # Días (1-24) que se pueden reclamar en cualquier momento
+  days:
+  - 1
+  - 2
+  - 3
+  - 4
+  # true = los días abiertos NO piden el tiempo jugado mínimo
+  ignore-playtime: true
 
 menu:
   title: '&8Calendario de Adviento'
@@ -301,6 +317,7 @@ lore:
   - ''
   - '&a◷ Estado:'
   - ' &8▪ &a¡Disponible para reclamar!'
+  - '{opendays}'
   - '{playtime}'
   - ''
   - '&a▸ ¡Clic para reclamar tu regalo!'
@@ -335,6 +352,7 @@ lore:
   - ''
   - '&e✎ Recompensas:'
   - ' &8▪ &7Fecha: &e{date}'
+  - ' &8▪ &7Abierto: &f{open}'
   - ' &8▪ &7Ítems: &f{items}'
   - ' &8▪ &7Comandos: &f{cmds}'
   - ''
@@ -350,6 +368,9 @@ lore:
   - '&c◷ Tiempo jugado:'
   - ' &8▪ &7Hoy: &f{current}&8/&f{required} &7min'
   - ' &8▪ &7Te faltan: &e{remaining} min'
+  # Se inserta donde pongas {opendays} (solo en regalos disponibles que sean días abiertos)
+  open-day:
+  - ' &8▪ &6✦ Día abierto &7(sin importar la fecha)'
 
 messages:
   prefix: '&8[&c❄&8] '
@@ -398,6 +419,19 @@ messages:
   playtime-set: '&aTiempo mínimo cambiado a &f{minutes} minutos&a.'
   playtime-invalid: '&cIngresa un número de minutos entre 1 y 1440.'
   playtime-usage: '&cUso: /zscalendar playtime [on|off|set <minutos>|<minutos>]'
+  # ----- Días abiertos -----
+  # {days} {state} {playtime} {day}
+  open-days-status: '&7Días abiertos: &f{days} &8(&f{state}&8) &7· Tiempo jugado: &f{playtime}'
+  open-days-enabled: '&aDías abiertos &factivados&a. &7Días: &f{days}'
+  open-days-disabled: '&cDías abiertos &fdesactivados&c.'
+  open-days-updated: '&aDías abiertos actualizados: &f{days}'
+  open-days-invalid: '&cDías inválidos. Usa números del 1 al 24 o rangos como &f1-4&c.'
+  open-days-usage: '&cUso: /zscalendar opendays [on|off|list|clear|add <días>|remove <días>|set <días>|playtime <on|off>]'
+  open-days-playtime-on: '&aLos días abiertos &fno piden&a tiempo jugado.'
+  open-days-playtime-off: '&cLos días abiertos &fahora piden&c tiempo jugado.'
+  open-day-on: '&aEl día &f{day} &ase puede reclamar sin importar la fecha.'
+  open-day-off: '&cEl día &f{day} &cvuelve a reclamarse solo en su fecha.'
+  open-days-master-off: '&eRecuerda: los días abiertos están desactivados en general.'
   help:
   - '&8&m------------------------------'
   - '&c❄ &fzSCalendar &7- Calendario de Adviento'
@@ -410,6 +444,7 @@ messages:
   - ' &e/zscalendar cmd list <día> &8- &7Ver comandos'
   - ' &e/zscalendar reset <jugador> [día|all] &8- &7Resetear'
   - ' &e/zscalendar playtime [on|off|<min>] &8- &7Tiempo jugado mínimo'
+  - ' &e/zscalendar opendays [on|off|add|remove|set] &8- &7Días sin importar la fecha'
   - ' &e/zscalendar reload &8- &7Recargar config'
   - '&8&m------------------------------'
 
