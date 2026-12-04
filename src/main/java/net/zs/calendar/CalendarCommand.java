@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 public class CalendarCommand implements CommandExecutor, TabCompleter {
@@ -109,6 +110,13 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
                 return handlePlaytime(sender, args);
             }
 
+            case "opendays":
+            case "abiertos":
+            case "dias": {
+                if (!admin(sender)) return true;
+                return handleOpenDays(sender, args);
+            }
+
             case "reload": {
                 if (!admin(sender)) return true;
                 plugin.reloadAll();
@@ -146,6 +154,120 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
 
             default: {
                 sendHelp(sender);
+                return true;
+            }
+        }
+    }
+
+    // ---------- Días abiertos ----------
+
+    /** Convierte "1-4", "7" o "1,2,3" en una lista de días. Devuelve null si algo es inválido. */
+    private List<Integer> parseDays(String[] args, int from) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = from; i < args.length; i++) {
+            for (String raw : args[i].split(",")) {
+                String part = raw.trim();
+                if (part.isEmpty()) continue;
+                try {
+                    if (part.contains("-")) {
+                        String[] r = part.split("-");
+                        if (r.length != 2) return null;
+                        int a = Integer.parseInt(r[0].trim());
+                        int b = Integer.parseInt(r[1].trim());
+                        if (a > b) {
+                            int t = a;
+                            a = b;
+                            b = t;
+                        }
+                        if (a < 1 || b > 24) return null;
+                        for (int d = a; d <= b; d++) out.add(d);
+                    } else {
+                        int d = Integer.parseInt(part);
+                        if (d < 1 || d > 24) return null;
+                        out.add(d);
+                    }
+                } catch (NumberFormatException ex) {
+                    return null;
+                }
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private void sendOpenDaysStatus(CommandSender sender) {
+        CalendarManager m = plugin.getManager();
+        sender.sendMessage(plugin.msg("open-days-status",
+                "{days}", m.formatDays(m.getOpenDays()),
+                "{state}", m.isOpenDaysEnabled() ? "activado" : "desactivado",
+                "{playtime}", m.isIgnorePlaytime() ? "no se pide" : "se pide"));
+    }
+
+    /** /zscalendar opendays [on|off|list|clear|add <días>|remove <días>|set <días>|playtime <on|off>] */
+    private boolean handleOpenDays(CommandSender sender, String[] args) {
+        CalendarManager m = plugin.getManager();
+
+        if (args.length < 2) {
+            sendOpenDaysStatus(sender);
+            return true;
+        }
+
+        String a = args[1].toLowerCase();
+        switch (a) {
+            case "list": {
+                sendOpenDaysStatus(sender);
+                return true;
+            }
+            case "on": {
+                m.setOpenDaysEnabled(true);
+                sender.sendMessage(plugin.msg("open-days-enabled", "{days}", m.formatDays(m.getOpenDays())));
+                return true;
+            }
+            case "off": {
+                m.setOpenDaysEnabled(false);
+                sender.sendMessage(plugin.msg("open-days-disabled"));
+                return true;
+            }
+            case "clear": {
+                m.setOpenDays(new ArrayList<>());
+                sender.sendMessage(plugin.msg("open-days-updated", "{days}", m.formatDays(m.getOpenDays())));
+                return true;
+            }
+            case "playtime": {
+                if (args.length < 3 || !(args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("off"))) {
+                    sender.sendMessage(plugin.msg("open-days-usage"));
+                    return true;
+                }
+                // "on" = los días abiertos NO piden tiempo jugado
+                boolean ignore = args[2].equalsIgnoreCase("on");
+                m.setIgnorePlaytime(ignore);
+                sender.sendMessage(plugin.msg(ignore ? "open-days-playtime-on" : "open-days-playtime-off"));
+                return true;
+            }
+            case "add":
+            case "remove":
+            case "set": {
+                List<Integer> days = parseDays(args, 2);
+                if (days == null) {
+                    sender.sendMessage(plugin.msg("open-days-invalid"));
+                    return true;
+                }
+                TreeSet<Integer> set = new TreeSet<>(m.getOpenDays());
+                if (a.equals("add")) {
+                    set.addAll(days);
+                } else if (a.equals("remove")) {
+                    set.removeAll(days);
+                } else {
+                    set = new TreeSet<>(days);
+                }
+                m.setOpenDays(set);
+                sender.sendMessage(plugin.msg("open-days-updated", "{days}", m.formatDays(set)));
+                if (!m.isOpenDaysEnabled()) {
+                    sender.sendMessage(plugin.msg("open-days-master-off"));
+                }
+                return true;
+            }
+            default: {
+                sender.sendMessage(plugin.msg("open-days-usage"));
                 return true;
             }
         }
@@ -320,11 +442,13 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
         List<String> out = new ArrayList<>();
         boolean admin = sender.hasPermission("zscalendar.admin");
         String sub = args.length >= 1 ? args[0].toLowerCase() : "";
+        boolean isPlaytime = sub.equals("playtime") || sub.equals("tiempo");
+        boolean isOpenDays = sub.equals("opendays") || sub.equals("abiertos") || sub.equals("dias");
 
         if (args.length == 1) {
             out.add("open");
             out.add("help");
-            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload", "icon", "playtime"));
+            if (admin) out.addAll(Arrays.asList("edit", "cmd", "reset", "reload", "icon", "playtime", "opendays"));
 
         } else if (admin && args.length == 2 && sub.equals("edit")) {
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
@@ -335,12 +459,23 @@ public class CalendarCommand implements CommandExecutor, TabCompleter {
         } else if (admin && args.length == 2 && sub.equals("reset")) {
             for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
 
-        } else if (admin && args.length == 2 && (sub.equals("playtime") || sub.equals("tiempo"))) {
+        } else if (admin && args.length == 2 && isPlaytime) {
             out.addAll(Arrays.asList("on", "off", "set", "30", "60", "90"));
 
-        } else if (admin && args.length == 3 && (sub.equals("playtime") || sub.equals("tiempo"))
-                && args[1].equalsIgnoreCase("set")) {
+        } else if (admin && args.length == 3 && isPlaytime && args[1].equalsIgnoreCase("set")) {
             out.addAll(Arrays.asList("30", "60", "90"));
+
+        } else if (admin && args.length == 2 && isOpenDays) {
+            out.addAll(Arrays.asList("on", "off", "list", "clear", "add", "remove", "set", "playtime"));
+
+        } else if (admin && args.length == 3 && isOpenDays && args[1].equalsIgnoreCase("playtime")) {
+            out.addAll(Arrays.asList("on", "off"));
+
+        } else if (admin && args.length >= 3 && isOpenDays
+                && (args[1].equalsIgnoreCase("add") || args[1].equalsIgnoreCase("remove")
+                || args[1].equalsIgnoreCase("set"))) {
+            out.addAll(Arrays.asList("1-4", "1-7", "24"));
+            for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
 
         } else if (admin && args.length == 3 && sub.equals("cmd")) {
             for (int i = 1; i <= 24; i++) out.add(String.valueOf(i));
