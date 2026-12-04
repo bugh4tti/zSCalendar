@@ -20,8 +20,10 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,7 +49,6 @@ public class CalendarManager {
 
     private ZoneId zone;
     private int year;
-    private boolean day1Always;
     private boolean allowMissed;
     private final int[] slots = new int[24];
 
@@ -67,7 +68,6 @@ public class CalendarManager {
             zone = ZoneId.systemDefault();
         }
         year = c.getInt("event.year", 2026);
-        day1Always = c.getBoolean("event.day1-always-available", true);
         allowMissed = c.getBoolean("event.allow-claim-missed-days", true);
 
         List<Integer> list = c.getIntegerList("menu.slots");
@@ -101,7 +101,9 @@ public class CalendarManager {
 
     public Status getStatus(UUID id, int day) {
         if (isClaimed(id, day)) return Status.CLAIMED;
-        if (day == 1 && day1Always) return Status.AVAILABLE;
+
+        // Los días abiertos se pueden reclamar siempre, sin importar la fecha
+        if (isOpenDay(day)) return Status.AVAILABLE;
 
         ZonedDateTime n = now();
         if (n.getYear() < year || (n.getYear() == year && n.getMonthValue() < 12)) {
@@ -152,6 +154,90 @@ public class CalendarManager {
     /** Días que faltan hasta el día indicado de diciembre (negativo si ya pasó). */
     public long daysUntil(int day) {
         return ChronoUnit.DAYS.between(now().toLocalDate(), LocalDate.of(year, 12, day));
+    }
+
+    // ---------- Días abiertos (se reclaman sin importar la fecha) ----------
+
+    /** true si la función de días abiertos está activada. */
+    public boolean isOpenDaysEnabled() {
+        return plugin.getConfig().getBoolean("open-days.enabled", true);
+    }
+
+    /** Lista de días abiertos (ordenada), aunque la función esté desactivada. */
+    public List<Integer> getOpenDays() {
+        List<Integer> out = new ArrayList<>();
+        for (int d : plugin.getConfig().getIntegerList("open-days.days")) {
+            if (d >= 1 && d <= 24 && !out.contains(d)) out.add(d);
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** true si el día está en la lista (aunque la función esté desactivada). */
+    public boolean isInOpenList(int day) {
+        return getOpenDays().contains(day);
+    }
+
+    /** true si el día se puede reclamar sin importar la fecha (función activa y día en la lista). */
+    public boolean isOpenDay(int day) {
+        return isOpenDaysEnabled() && isInOpenList(day);
+    }
+
+    public boolean isIgnorePlaytime() {
+        return plugin.getConfig().getBoolean("open-days.ignore-playtime", true);
+    }
+
+    public void setOpenDaysEnabled(boolean on) {
+        plugin.getConfig().set("open-days.enabled", on);
+        plugin.saveConfig();
+    }
+
+    public void setIgnorePlaytime(boolean on) {
+        plugin.getConfig().set("open-days.ignore-playtime", on);
+        plugin.saveConfig();
+    }
+
+    public void setOpenDays(Collection<Integer> days) {
+        List<Integer> list = new ArrayList<>(new TreeSet<>(days));
+        list.removeIf(d -> d < 1 || d > 24);
+        plugin.getConfig().set("open-days.days", list);
+        plugin.saveConfig();
+    }
+
+    /** Agrega o quita el día de la lista. Devuelve true si quedó abierto. */
+    public boolean toggleOpenDay(int day) {
+        List<Integer> list = getOpenDays();
+        boolean nowOpen;
+        if (list.contains(day)) {
+            list.remove(Integer.valueOf(day));
+            nowOpen = false;
+        } else {
+            list.add(day);
+            nowOpen = true;
+        }
+        setOpenDays(list);
+        return nowOpen;
+    }
+
+    /** Formatea una lista de días agrupando consecutivos: [1,2,3,4,7] → "1-4, 7". */
+    public String formatDays(Collection<Integer> days) {
+        List<Integer> l = new ArrayList<>(new TreeSet<>(days));
+        if (l.isEmpty()) return "ninguno";
+
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        while (i < l.size()) {
+            int start = l.get(i);
+            int end = start;
+            while (i + 1 < l.size() && l.get(i + 1) == end + 1) {
+                i++;
+                end = l.get(i);
+            }
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(end > start ? start + "-" + end : String.valueOf(start));
+            i++;
+        }
+        return sb.toString();
     }
 
     // ---------- Datos de jugadores ----------
@@ -211,6 +297,13 @@ public class CalendarManager {
 
     public boolean isPlaytimeRequired() {
         return plugin.getConfig().getBoolean("playtime.enabled", true);
+    }
+
+    /** true si ese día en concreto pide tiempo jugado (los días abiertos pueden quedar exentos). */
+    public boolean isPlaytimeRequiredFor(int day) {
+        if (!isPlaytimeRequired()) return false;
+        if (isOpenDay(day) && isIgnorePlaytime()) return false;
+        return true;
     }
 
     public int getRequiredMinutes() {
@@ -286,9 +379,9 @@ public class CalendarManager {
         return getTodaySeconds(id) / 60;
     }
 
-    /** true si el requisito está desactivado o el jugador ya cumplió los minutos de hoy. */
-    public boolean hasEnoughPlaytime(UUID id) {
-        return !isPlaytimeRequired() || getTodayMinutes(id) >= getRequiredMinutes();
+    /** true si ese día no pide tiempo jugado o el jugador ya cumplió los minutos de hoy. */
+    public boolean hasEnoughPlaytime(UUID id, int day) {
+        return !isPlaytimeRequiredFor(day) || getTodayMinutes(id) >= getRequiredMinutes();
     }
 
     // ---------- Recompensas ----------
@@ -419,4 +512,4 @@ public class CalendarManager {
         }
         plugin.saveConfig();
     }
-            }
+}
